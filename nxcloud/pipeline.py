@@ -137,6 +137,7 @@ def ensure_setup(gh: GitHub, cfg: Config, keys_path: str, ctx: Ctx) -> tuple[str
         raw = Path(keys_path).read_bytes()
     except OSError as e:
         raise BuildError(f"Cannot read prod.keys: {e.strerror or e}")
+    raw = raw.replace(b"\r\n", b"\n")      # Windows line endings would reach the macOS runner as stray \r
     if len(raw) > 48 * 1024:
         raise BuildError("prod.keys is larger than GitHub's 48 KB secret limit. Use a trimmed prod.keys.")
     keys_fp = hashlib.sha256(raw).hexdigest()[:16]
