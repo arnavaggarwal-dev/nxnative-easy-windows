@@ -45,5 +45,6 @@ export interface Api {
   openExternal(url: string): Promise<void>;
   freeSpace(dir: string): Promise<number | null>;
   onBuildEvent(cb: (e: BuildEvent) => void): void;
-  pathForFile(f: File): string;
+  /** Files dragged onto the window. phase: over (hovering), leave, drop (with paths). */
+  onFileDrop(cb: (phase: "over" | "leave" | "drop", paths: string[]) => void): void;
 }

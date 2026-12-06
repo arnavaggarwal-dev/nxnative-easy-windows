@@ -1,5 +1,6 @@
 node_modules/
-dist/
-release/
-shots/
+dist-ui/
+src-tauri/target/
+src-tauri/gen/
 .scratch/
+shots/

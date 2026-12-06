@@ -1,84 +1,27 @@
 {
-  "name": "nxnative-easy-pc",
-  "productName": "nxnative Easy",
+  "name": "nxnative-easy",
   "version": "1.0.0",
-  "description": "nxnative Easy for Windows and Linux: build iPhone and iPad games in the cloud",
-  "main": "dist/main.js",
   "private": true,
   "license": "MIT",
-  "author": {
-    "name": "nxnative Easy PC"
-  },
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build:ui": "node scripts/build-ui.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "start": "npm run build && electron . --no-sandbox",
-    "dist:win": "npm run build && electron-builder --win portable --x64 --publish never",
-    "dist:linux": "npm run build && electron-builder --linux AppImage --x64 --publish never"
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "build:win": "tauri build --no-bundle",
+    "build:linux": "tauri build --bundles appimage",
+    "build:fake": "esbuild tests/fake-server.ts --bundle --platform=node --format=esm --packages=external --outfile=.scratch/fake-server.mjs --log-level=warning",
+    "test": "npm run build:fake && cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/node": "^22",
+    "esbuild": "^0.25",
+    "libsodium-wrappers": "0.7.15",
     "@types/libsodium-wrappers": "^0.7.14",
-    "@types/node": "^26.6.11",
-    "electron": "^45.6.1",
-    "electron-builder": "^26.18.0",
-    "esbuild": "^0.28.2",
-    "libsodium-wrappers": "^0.7.15",
-    "lucide-static": "^1.88.0",
-    "playwright-core": "^1.65.2",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
-  },
-  "homepage": "https://github.com/arnavaggarwal-dev/nxnative-easy-windows",
-  "build": {
-    "appId": "dev.nxnative.easy.pc",
-    "productName": "nxnative Easy",
-    "copyright": "MIT",
-    "files": [
-      "dist/**/*",
-      "package.json"
-    ],
-    "asar": true,
-    "compression": "maximum",
-    "directories": {
-      "output": "release"
-    },
-    "icon": "assets/icon-1024.png",
-    "win": {
-      "target": [
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "nxnative-Easy-${version}-windows.exe"
-    },
-    "portable": {
-      "artifactName": "nxnative-Easy-${version}-windows.exe"
-    },
-    "linux": {
-      "target": [
-        {
-          "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "category": "Game",
-      "artifactName": "nxnative-Easy-${version}-linux-x86_64.AppImage",
-      "executableArgs": [
-        "--no-sandbox"
-      ],
-      "syncDesktopName": true
-    },
-    "publish": null
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/arnavaggarwal-dev/nxnative-easy-windows.git"
-  },
-  "desktopName": "nxnative-easy.desktop"
+    "lucide-static": "^0.468.0",
+    "playwright-core": "^1.50.0",
+    "typescript": "^5.7.0"
+  }
 }

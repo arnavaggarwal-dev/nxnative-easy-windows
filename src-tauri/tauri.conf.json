@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "nxnative Easy",
+  "version": "1.0.0",
+  "identifier": "dev.nxnative.easy.pc",
+  "build": {
+    "frontendDist": "../dist-ui",
+    "beforeBuildCommand": "npm run build:ui",
+    "beforeDevCommand": "npm run build:ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main", "title": "nxnative Easy", "width": 1220, "height": 820, "minWidth": 940, "minHeight": 640,
+        "theme": "Dark", "backgroundColor": "#111319", "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' nxart: http://nxart.localhost data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["appimage"],
+    "category": "Game",
+    "shortDescription": "Build iPhone and iPad games in the cloud, from Windows or Linux",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}

@@ -1,5 +1,5 @@
 // nxnative Easy for Windows and Linux: the Mac launcher's screens, rebuilt on web tech.
-import type { Api, BuildEvent, BuildRecord, CatalogGame, InitData, LibGame, PublicSettings, ScanView } from "../shared/api";
+import type { BuildEvent, BuildRecord, CatalogGame, InitData, LibGame, PublicSettings, ScanView } from "../shared/api";
 import icSearch from "lucide-static/icons/search.svg";
 import icPlus from "lucide-static/icons/plus.svg";
 import icBack from "lucide-static/icons/arrow-left.svg";
@@ -30,12 +30,11 @@ import icShield from "lucide-static/icons/shield-check.svg";
 import icLogin from "lucide-static/icons/log-in.svg";
 import icRefresh from "lucide-static/icons/refresh-cw.svg";
 
-declare global { interface Window { nx: Api } }
-const nx = window.nx;
+import { artSrc, nx } from "./tauri-api";
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T | null;
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const ic = (svg: string, cls = "") => `<span class="ic ${cls}">${svg}</span>`;
-const artUrl = (g?: { artwork: string | null } | null) => (g?.artwork ? `nxart://a/${encodeURIComponent(g.artwork.split("/").pop()!)}` : "");
+const artUrl = (g?: { artwork: string | null } | null) => (g?.artwork ? artSrc(encodeURIComponent(g.artwork.split("/").pop()!)) : "");
 const UI = (f: string) => `ui/${f}`;
 
 // ---------- language: English is the source, Spanish mirrors the Mac app's ----------
@@ -410,7 +409,7 @@ async function onClick(ev: MouseEvent) {
       case "pick": sel = d.id!; view = "library"; hubTab = "game"; cloudList = null; render(); void nx.setSettings({ selectedGame: sel }); break;
       case "clearq": q = ""; render(); break;
       case "rebuild": startAdd(d.id!); break;
-      case "remove": { const g = lib().find((x) => x.titleId === d.id); if (g && confirm(lang === "es" ? `¿Quitar ${g.name} de tu biblioteca? Los archivos no se borran.` : `Remove ${g.name} from your library? Your files are not deleted.`)) { D.library = await nx.removeGame(g.titleId); sel = ""; render(); } break; }
+      case "remove": { const g = lib().find((x) => x.titleId === d.id); if (g && (await ask(lang === "es" ? `¿Quitar ${g.name}?` : `Remove ${g.name}?`, lang === "es" ? "Se quita de tu biblioteca. Tus archivos no se borran." : "It leaves your library. Your files are not deleted.", [{ label: t("Cancel"), value: "no" }, { label: lang === "es" ? "Quitar" : "Remove", value: "yes", primary: true }])) === "yes") { D.library = await nx.removeGame(g.titleId); sel = ""; render(); } break; }
       case "hubtab": hubTab = d.t as typeof hubTab; renderContent(); break;
       case "reloadcloud": cloudList = null; cloudErr = ""; renderContent(); break;
       case "dlbuild": toast(lang === "es" ? "Descargando…" : "Downloading…"); void nx.downloadBuild(Number(d.run)).then(() => toast(lang === "es" ? "Descargado" : "Downloaded")).catch((e) => toast(errText(e))); break;
@@ -426,13 +425,13 @@ async function onClick(ev: MouseEvent) {
       case "unprofiled": add.allowUnprofiled = !add.allowUnprofiled; renderContent(); break;
       case "setup": add.setupBusy = true; add.setupMsg = ""; renderContent(); { const r = await nx.setupOnly(S.keysPath); add.setupMsg = r.ok ? "OK · " + (lang === "es" ? "GitHub está listo." : "GitHub is ready.") : r.error ?? "Failed"; } add.setupBusy = false; renderContent(); break;
       case "start": await startBuild(); break;
-      case "stop": if (confirm(lang === "es" ? "¿Detener también la compilación en la nube?" : "Also cancel the build running in the cloud?\n\nOK = stop here and in the cloud. Cancel = stop here only.")) await nx.stopBuild(true); else await nx.stopBuild(false); break;
+      case "stop": { const a = await ask(lang === "es" ? "¿Detener la compilación?" : "Stop this build?", lang === "es" ? "Puedes dejarla en la nube y reanudarla después, o cancelarla también en GitHub." : "You can leave it running in the cloud and resume later, or cancel it on GitHub too.", [{ label: lang === "es" ? "Seguir" : "Keep going", value: "no" }, { label: lang === "es" ? "Solo aquí" : "Stop here only", value: "local" }, { label: lang === "es" ? "Cancelar también en la nube" : "Cancel in the cloud too", value: "cloud", primary: true }]); if (a === "local") await nx.stopBuild(false); else if (a === "cloud") await nx.stopBuild(true); break; }
       case "resume": Object.assign(bld, { running: true, error: "", stopped: false, started: bld.started || Date.now() }); renderContent(); tick(); await nx.resumeBuild(); break;
       case "finish": view = bld.done ? "library" : prevView === "add" ? "library" : prevView; if (bld.done) hubTab = "game"; render(); break;
       case "eng": S = await nx.setSettings({ engine: d.e }); renderContent(); render(); break;
       case "settab": setTab = d.t as typeof setTab; if (setTab === "storage") storageList = null; renderContent(); if (setTab === "controller") startPads(); break;
       case "notif": S = await nx.setSettings({ notifications: !S.notifications }); renderContent(); break;
-      case "delstore": if (confirm(lang === "es" ? "¿Borrar estos archivos de tu almacenamiento de GitHub?" : "Delete these files from your GitHub storage?")) { await nx.deleteStorage(Number(d.id)); storageList = null; renderContent(); } break;
+      case "delstore": if ((await ask(lang === "es" ? "¿Borrar estos archivos?" : "Delete these files?", lang === "es" ? "Se borran de tu almacenamiento privado de GitHub. Tendrás que subirlos de nuevo para compilar." : "They are removed from your private GitHub storage. You will have to upload them again to build.", [{ label: t("Cancel"), value: "no" }, { label: lang === "es" ? "Borrar" : "Delete", value: "yes", primary: true }])) === "yes") { await nx.deleteStorage(Number(d.id)); storageList = null; renderContent(); } break;
       case "connect": await doConnect(); break;
       case "cli": { const tk = await nx.cliToken(); if (tk) { connect.token = tk; await doConnect(); } else { connect.err = lang === "es" ? "No se encontró una sesión de GitHub CLI. Ejecuta «gh auth login» o pega un token." : "No GitHub CLI login found. Run “gh auth login”, or paste a token."; renderContent(); } break; }
       case "logout": S = await nx.setSettings({ token: "" } as never); render(); break;
@@ -473,10 +472,26 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === "Escape" && popover) { popover = false; render(); }
 }
 function setupDrop() {
-  const over = (e: DragEvent) => { if (view === "add" && add.step === 1) { e.preventDefault(); if (!add.drag) { add.drag = true; $("#drop")?.classList.add("drag"); } } };
-  window.addEventListener("dragover", over); window.addEventListener("dragenter", over);
-  window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) { add.drag = false; $("#drop")?.classList.remove("drag"); } });
-  window.addEventListener("drop", async (e) => { e.preventDefault(); add.drag = false; if (view !== "add" || add.step !== 1) return; const f = e.dataTransfer?.files?.[0]; if (!f) return; const p = nx.pathForFile(f); if (p) { add.gamePath = p; add.scan = null; await runScan(); } });
+  nx.onFileDrop(async (phase, paths) => {
+    const on = view === "add" && add.step === 1;
+    if (phase === "over") { if (on && !add.drag) { add.drag = true; $("#drop")?.classList.add("drag"); } return; }
+    add.drag = false; $("#drop")?.classList.remove("drag");
+    if (phase !== "drop" || !on || !paths.length) return;
+    add.gamePath = paths[0]; add.scan = null; await runScan();
+  });
+}
+
+/** In-app confirmation (the webview's own confirm() is not available on every platform). */
+function ask(title: string, body: string, buttons: { label: string; value: string; primary?: boolean }[]): Promise<string> {
+  return new Promise((res) => {
+    const el = document.createElement("div"); el.className = "scrim";
+    el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true"><span class="title3">${esc(title)}</span><div class="muted">${esc(body)}</div><div class="acts">${buttons.map((b, i) => `<button class="btn ${b.primary ? "primary" : ""}" data-i="${i}">${esc(b.label)}</button>`).join("")}</div></div>`;
+    const done = (v: string) => { el.remove(); document.removeEventListener("keydown", key, true); res(v); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); done(buttons[0].value); } };
+    el.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-i]"); if (b) done(buttons[Number(b.dataset.i)].value); else if (e.target === el) done(buttons[0].value); });
+    document.addEventListener("keydown", key, true); document.body.append(el);
+    (el.querySelector(".btn.primary") ?? el.querySelector(".btn"))?.dispatchEvent(new FocusEvent("focus")); (el.querySelector(".btn.primary") as HTMLElement | null)?.focus();
+  });
 }
 
 (async function main() {
