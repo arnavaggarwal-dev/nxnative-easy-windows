@@ -1,67 +1,43 @@
-# nxnative Easy Cloud
+# nxnative Easy for Windows and Linux
 
-Windows and Linux version of the nxnative iPhone IPA build. There is no Xcode and no Mac:
-the app does the whole cloud-build routine for you on GitHub's macOS runners.
+The Mac launcher's screens and design, for Windows and Linux. It builds iPhone / iPad games with
+[nxnative](https://github.com/seedds/nxnative) on GitHub's free macOS runners, so you need no Mac and no Xcode.
 
-You give it three locations: **prod.keys**, the **game** folder, and the **DLC** folder (optional).
-Then it does what you used to do by hand:
+One download per platform, nothing to install:
 
-| You used to… | The app now… |
+| Platform | File |
 |---|---|
-| keep `nxnative-runner` + `nxnative-build` repos, `ipa.yml`, `handheld.txt`, secrets `PROD_KEYS` and `STORAGE_TOKEN` | creates or checks all of it (the private storage repo, the public runner repo, the workflow, both secrets) |
-| run `upload-inputs.ps1` | reads the NSP/NSZ/XCI/XCZ headers, finds the title ID, drops other games' files and old updates, splits the files into 1900 MiB parts and uploads them to release `inputs-<title id>` with a `files.tsv`. Parts already uploaded are skipped, and a release you already have (e.g. `inputs`, `inputs-mk8`) is reused when it holds the same files |
-| `gh workflow run ipa.yml -f game=… -f release=… -f nxnative=…` | does exactly that. The nxnative commit is the latest on seedds/nxnative, the workflow's pinned one, or a sha you paste. It first checks that `dm/games/<title id>` exists at that commit |
-| `gh run list` / `gh run view` | watches the run and shows the current step and elapsed time. A failure shows the failed step and the last log lines |
-| `get-ipa.ps1 -Tag ipa-<id> -Dir E:\` | downloads `ipa.part*` with resume, joins them as it goes, checks `ipa.sha256`, saves the `.ipa` |
+| Windows 10/11 | `nxnative-Easy-<version>-windows.exe` (single portable exe) |
+| Linux x86_64 | `nxnative-Easy-<version>-linux-x86_64.AppImage` (`chmod +x`, run) |
 
-Handheld mode only, as in your `handheld.txt` (`DM_OPMODE=0`).
+Get them from the latest **Releases** page, or from the **Actions** tab (artifacts of any run).
 
-## Install
+## How it works
 
-Download from the repository's Releases (built by `.github/workflows/build.yml`):
+1. **Connect GitHub** once with a token (`repo` and `workflow` scopes) or your GitHub CLI login. The app creates
+   `nxnative-runner` (public, free macOS minutes) and a private `nxnative-build` on your account, and writes the workflow.
+2. **Add game**: choose the game folder, the optional DLC folder and your `prod.keys`. The app reads the title ID from the
+   files, checks the game has an nxnative profile, and tells you which files are base, update and DLC.
+3. **Prepare game**: it uploads the files to your private repo, starts the build, watches it (about 90 minutes for large
+   games), downloads the IPA, verifies its sha256 and saves it to the folder you chose. Everything resumes after a crash or a
+   flaky connection.
 
-* **Windows:** `nxnative-Easy-Cloud-windows-x64.zip`. Unzip anywhere (for example `E:\`), run `nxnative-Easy-Cloud.exe`.
-* **Linux:** `nxnative-Easy-Cloud-linux-x64.tar.gz`. Extract, run `./nxnative-Easy-Cloud`.
+Your files stay where they are. `prod.keys` is stored as an encrypted secret in your own runner repository; the app only
+remembers its location. Windows defaults to a non-system drive for output, never `C:` unless you pick it.
 
-From source instead: `scripts\run.bat` (Windows) or `scripts/run.sh` (Linux, needs `python3-tk`).
+## Develop
 
-The default save folder on Windows is on the first non-system drive (`E:\nxnative-builds`), never `C:` unless you pick it.
+```bash
+npm ci
+npm test            # 24 tests against a fake GitHub
+npm start           # build and run
+npm run dist:win    # single exe   (on Windows)
+npm run dist:linux  # AppImage     (on Linux)
+```
 
-## First run
+## Credits and licences
 
-1. **GitHub token.** Click *Create a token on GitHub* (scopes `repo` and `workflow` pre-selected), paste it, *Connect*.
-   If you use the GitHub CLI, *Use GitHub CLI login* takes its token. The token is stored in
-   `%APPDATA%\nxnative Easy Cloud\config.json` (Linux: `~/.config/nxnative-easy-cloud/`), readable by you only on Linux.
-2. Pick **prod.keys**, the **game** folder (or one file) and optionally the **DLC** folder. The app shows what it found.
-3. **Build iPhone IPA.** About 90 minutes for Breath of the Wild. You can close the app: reopen it and press
-   *Resume last build*. *Download an earlier build…* fetches any finished `ipa-<run id>` again.
-
-Command line (same engine): `nxcloud scan|build|resume|list|download` (`nxcloud build --help`). Token from
-`--token`, `GITHUB_TOKEN`, the saved one, or `gh auth token`.
-
-## Safety
-
-* Game files are uploaded only to a **private** repo. If the storage repo turns out to be public the app refuses.
-* `prod.keys` goes only into an encrypted GitHub Actions secret; it is never printed or logged.
-* An existing `STORAGE_TOKEN` secret you made yourself (for example a narrower token) is not overwritten.
-* The token you paste is also saved as `STORAGE_TOKEN` when none exists. For least privilege, create your own
-  fine-grained token limited to the storage repo (Contents: read/write) and set that secret once by hand.
-* The runner repo is public (free macOS minutes). Only the workflow file and the console output are public.
-
-## What has and has not been tested
-
-Tested here (Linux, 23 automated tests): the whole flow against a simulated GitHub, including the upload layout,
-retry after a dropped upload, reuse of an existing release, resume of an interrupted download, a failed
-build report, refusal of unprofiled games and public storage, checksum mismatch, and the GUI driven end to end.
-The packaged Linux build starts and scans.
-
-**Not tested:** a real GitHub account and real runner, Windows itself, and real game files. Reading title IDs from
-real NSP headers follows the file format but was only verified on synthetic files; if a real file is not recognised
-the app falls back to the `[0100…]` tag in its name. If a title still is not recognised, put the title ID in the
-file name. Please report anything that differs on first use.
-
-## Credits
-
-[seedds/nxnative](https://github.com/seedds/nxnative) is the engine. Game names come from
-[nalancer08/nxnative-easy](https://github.com/nalancer08/nxnative-easy) (MIT), whose Mac app this complements.
-Bring your own games and keys.
+MIT. Uses [seedds/nxnative](https://github.com/seedds/nxnative) as the build engine, and the game catalogue, artwork
+approach, design system and illustrations of [nalancer08/nxnative-easy](https://github.com/nalancer08/nxnative-easy)
+(MIT, see `LICENSE-nxnative-easy-MIT`). Game artwork is fetched at runtime from that repository. Icons: Lucide (ISC).
+This project is not affiliated with Nintendo or Apple; bring your own legally obtained game files and keys.

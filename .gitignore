@@ -1,6 +1,5 @@
-__pycache__/
-*.pyc
-.venv/
-build/
+node_modules/
 dist/
-.pytest_cache/
+release/
+shots/
+.scratch/

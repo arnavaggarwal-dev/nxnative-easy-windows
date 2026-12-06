@@ -1,0 +1,43 @@
+// Drives the real Electron window against a fake GitHub and screenshots every screen.
+import { _electron as electron } from "playwright-core";
+import { mkdtempSync, mkdirSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { FakeGitHub } from "../fake-github";
+import { makeKeys, makeNsp } from "../helpers";
+
+const BOTW = 0x01007EF00011E000n;
+const out = process.env.SHOTS ?? "shots";
+const tmp = mkdtempSync(path.join(os.tmpdir(), "nxe-ui-"));
+const game = path.join(tmp, "BotW"); mkdirSync(game);
+makeNsp(path.join(game, "The Legend of Zelda Breath of the Wild [01007EF00011E000][v0].nsp"), BOTW, 600_000);
+const keys = makeKeys(path.join(tmp, "prod.keys"));
+const fake = await FakeGitHub.start(); fake.supported.add("01007EF00011E000");
+const app = await electron.launch({ args: ["dist/main.js", "--no-sandbox"], env: { ...process.env, NXE_API: fake.url, NXE_HOME: path.join(tmp, "home"), NXE_ART_DIR: "/home/user/nalancer08/nxnative-easy/docs/images", NXE_POLL_MS: "60" } });
+const page = await app.firstWindow();
+await page.setViewportSize({ width: 1220, height: 820 });
+const log: string[] = []; page.on("console", (m) => { if (m.type() === "error") log.push(m.text()); }); page.on("pageerror", (e) => log.push("PAGEERROR " + e.message));
+const shot = async (n: string) => { await page.waitForTimeout(350); await page.screenshot({ path: `${out}/${n}.png` }); };
+await page.waitForSelector(".connect"); await shot("01-connect");
+await page.fill("#tok", "tok"); await page.click("[data-act=connect]");
+await page.waitForSelector(".welcome"); await shot("02-library-empty");
+await page.click(".tb[data-v=compat]"); await page.waitForSelector(".gcard"); await page.waitForTimeout(1500); await shot("03-compat");
+await page.click("[data-act=addgame]"); await shot("04-step-destination");
+await page.click("[data-act=next]"); await shot("05-step-files-empty");
+// stub native pickers in the main process
+await app.evaluate(({ dialog }, a) => { let n = 0; dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [n++ === 0 ? a.game : a.keys] }) as never; }, { game, keys });
+await page.click("[data-act=pickgame]"); await page.waitForSelector(".identity"); await shot("06-step-files-scanned");
+await page.click("[data-act=next]"); await shot("07-step-keys");
+await page.click("[data-act=pickkeys]"); await page.waitForTimeout(500); await shot("08-step-keys-chosen");
+await page.click("[data-act=next]"); await shot("09-step-review");
+await page.click("[data-act=start]"); await page.waitForSelector(".stages"); await page.waitForTimeout(1500); await shot("10-building");
+await page.waitForSelector(".milestone", { timeout: 90_000 }); await shot("11-done");
+await page.click("[data-act=finish]"); await page.waitForSelector(".hub-hero"); await shot("12-hub");
+await page.click("[data-act=hubtab][data-t=builds]"); await page.waitForTimeout(800); await shot("13-hub-builds");
+await page.click(".tb[data-v=engine]"); await page.waitForTimeout(800); await shot("14-engine");
+await page.click(".row[data-v=settings]"); await shot("15-settings");
+await page.click("[data-act=settab][data-t=github]"); await shot("16-settings-github");
+await page.click("[data-act=settab][data-t=storage]"); await page.waitForTimeout(800); await shot("17-settings-storage");
+await page.click("[data-act=profile]"); await shot("18-popover");
+console.log("console errors:", log.length ? log : "none");
+await app.close(); await fake.close();
