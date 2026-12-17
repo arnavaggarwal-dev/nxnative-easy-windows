@@ -62,10 +62,12 @@ impl GitHub {
         Ok(GitHub { token: token.into(), api: api.trim_end_matches('/').into(), client, scopes: Mutex::new(None) })
     }
     fn url(&self, p: &str) -> String { if p.starts_with("http") { p.into() } else { format!("{}{}", self.api, p) } }
-    fn req(&self, method: &str, url: &str) -> reqwest::RequestBuilder {
+    fn req(&self, method: &str, url: &str) -> reqwest::RequestBuilder { self.req_as(method, url, "application/vnd.github+json") }
+    /// One Accept header only: reqwest appends duplicates, and GitHub answers JSON when both are sent.
+    fn req_as(&self, method: &str, url: &str, accept: &str) -> reqwest::RequestBuilder {
         self.client.request(method.parse().unwrap(), url)
             .bearer_auth(&self.token)
-            .header("Accept", "application/vnd.github+json")
+            .header("Accept", accept)
             .header("X-GitHub-Api-Version", "2022-11-28")
     }
     async fn wait(&self, ms: u64) { sleep_ms(if FAST.load(Ordering::Relaxed) { 1 } else { ms }).await }
@@ -74,9 +76,10 @@ impl GitHub {
         let url = self.url(path);
         let mut last: Option<Error> = None;
         for attempt in 0..=o.retries {
-            let mut rb = self.req(method, &url).timeout(Duration::from_secs(120));
+            let accept = o.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("accept")).map_or("application/vnd.github+json", |(_, v)| v.as_str());
+            let mut rb = self.req_as(method, &url, accept).timeout(Duration::from_secs(120));
             if let Some(j) = &o.json { rb = rb.json(j); }
-            for (k, v) in &o.headers { rb = rb.header(*k, v); }
+            for (k, v) in o.headers.iter().filter(|(k, _)| !k.eq_ignore_ascii_case("accept")) { rb = rb.header(*k, v); }
             let r = match rb.send().await {
                 Ok(r) => r,
                 Err(e) => { last = Some(Error::net(format!("Network problem talking to GitHub: {e}"))); self.wait((1u64 << attempt.min(4)).min(20) * 1000).await; continue; }
@@ -250,7 +253,7 @@ impl GitHub {
             let mut have = tokio::fs::metadata(dest).await.map(|m| m.len()).unwrap_or(0);
             if have > size { let _ = tokio::fs::remove_file(dest).await; have = 0; }
             if have == size && size > 0 || (size == 0 && dest.exists()) { return Ok(()); }
-            let mut rb = self.req("GET", &url).header("Accept", "application/octet-stream");
+            let mut rb = self.req_as("GET", &url, "application/octet-stream");
             if have > 0 { rb = rb.header("Range", format!("bytes={have}-")); }
             let res: Res<bool> = async {
                 let r = rb.send().await.map_err(|e| Error::net(format!("{e}")))?;

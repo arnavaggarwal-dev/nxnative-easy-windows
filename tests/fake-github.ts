@@ -119,7 +119,8 @@ export class FakeGitHub {
     if ((m = /^\/releases\/assets\/(\d+)$/.exec(rest))) {
       const aid = Number(m[1]);
       if (method === "DELETE") { for (const r of rels) r.assets = r.assets.filter((a) => a.id !== aid); return send(204); }
-      if ((q.headers.accept ?? "").includes("octet-stream")) return send(302, "", { Location: `${this.url.replace("127.0.0.1", "localhost")}/blob/${aid}` });
+      // like GitHub: a JSON Accept alongside octet-stream gets metadata, not the file
+      const acc = q.headers.accept ?? ""; if (acc.includes("octet-stream") && !acc.includes("json")) return send(302, "", { Location: `${this.url.replace("127.0.0.1", "localhost")}/blob/${aid}` });
       return send(200, rels.flatMap((r) => r.assets).find((a) => a.id === aid));
     }
     if ((m = /^\/upload\/releases\/(\d+)\/assets$/.exec(rest))) {
