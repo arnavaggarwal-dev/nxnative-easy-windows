@@ -18,6 +18,7 @@ export const nx: Api = {
   pickFile: (title, kind, start) => inv("pick_file", { title, kind, start }),
   scan: (a) => inv("scan", { keysPath: a.keysPath, gamePath: a.gamePath, dlcPath: a.dlcPath, titleId: a.titleId }),
   startBuild: (job) => inv("start_build", { job }),
+  rebuildCloud: (titleId) => inv("rebuild_cloud", { titleId }),
   resumeBuild: () => inv("resume_build"),
   stopBuild: (alsoCloud) => inv("stop_build", { alsoCloud }),
   setupOnly: (keysPath) => inv("setup_only", { keysPath }),

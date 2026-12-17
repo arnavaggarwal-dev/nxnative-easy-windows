@@ -168,6 +168,7 @@ function gameHub(g: LibGame): string {
       <div class="hstack gap10" style="margin-top:6px">
         ${last ? `<button class="btn primary" data-act="reveal" data-p="${esc(last.ipa)}">${ic(icFolderOpen)} ${t("Show folder")}</button><button class="btn" data-act="rebuild" data-id="${g.titleId}">${ic(icRetry)} ${lang === "es" ? "Preparar de nuevo" : "Prepare again"}</button>`
           : `<button class="btn primary" data-act="rebuild" data-id="${g.titleId}">${t("Prepare game")} ${ic(icNext)}</button>`}
+        <button class="btn" data-act="cloudbuild" data-id="${g.titleId}" title="${lang === "es" ? "Usa los archivos del juego que ya están en tu nube" : "Uses the game files already in your cloud storage"}">${ic(icRetry)} ${lang === "es" ? "Reconstruir desde la nube" : "Rebuild from cloud"}</button>
         <button class="btn link danger" data-act="remove" data-id="${g.titleId}">${ic(icTrash)} ${lang === "es" ? "Quitar" : "Remove"}</button></div>
     </div>${artUrl(cat) ? `<img class="art" src="${artUrl(cat)}" alt="">` : ""}</div>
     <div><div class="tabs"><button class="${hubTab === "game" ? "sel" : ""}" data-act="hubtab" data-t="game">${t("My game")}</button><button class="${hubTab === "builds" ? "sel" : ""}" data-act="hubtab" data-t="builds">${t("Cloud builds")}</button></div><hr></div>
@@ -380,6 +381,13 @@ async function startBuild() {
   try { await nx.startBuild({ keysPath: S.keysPath, gamePath: add.gamePath, dlcPath: add.dlcPath, outputDir: S.outputDir, titleId: add.titleId, allowUnprofiled: add.allowUnprofiled }); }
   catch (e) { bld.running = false; bld.error = errText(e); renderContent(); }
 }
+async function cloudBuild(id: string) {
+  resetAdd(id); if (view !== "add") prevView = view; view = "add"; popover = false;
+  Object.assign(bld, { running: true, stage: "setup", frac: -1, text: "", stages: {}, log: [], error: "", done: null, started: Date.now(), stopped: false });
+  add.step = 4; render(); tick();
+  try { await nx.rebuildCloud(id); }
+  catch (e) { bld.running = false; bld.error = errText(e); renderContent(); }
+}
 let tickT = 0;
 function tick() { clearInterval(tickT); tickT = window.setInterval(() => { const e = $("#el"); if (!bld.running || !e) { if (!bld.running) clearInterval(tickT); return; } e.textContent = fmtClock(Date.now() - bld.started); }, 1000); }
 function onBuild(e: BuildEvent) {
@@ -409,6 +417,7 @@ async function onClick(ev: MouseEvent) {
       case "pick": sel = d.id!; view = "library"; hubTab = "game"; cloudList = null; render(); void nx.setSettings({ selectedGame: sel }); break;
       case "clearq": q = ""; render(); break;
       case "rebuild": startAdd(d.id!); break;
+      case "cloudbuild": await cloudBuild(d.id!); break;
       case "remove": { const g = lib().find((x) => x.titleId === d.id); if (g && (await ask(lang === "es" ? `¿Quitar ${g.name}?` : `Remove ${g.name}?`, lang === "es" ? "Se quita de tu biblioteca. Tus archivos no se borran." : "It leaves your library. Your files are not deleted.", [{ label: t("Cancel"), value: "no" }, { label: lang === "es" ? "Quitar" : "Remove", value: "yes", primary: true }])) === "yes") { D.library = await nx.removeGame(g.titleId); sel = ""; render(); } break; }
       case "hubtab": hubTab = d.t as typeof hubTab; renderContent(); break;
       case "reloadcloud": cloudList = null; cloudErr = ""; renderContent(); break;

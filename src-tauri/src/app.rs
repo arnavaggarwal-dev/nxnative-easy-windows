@@ -237,6 +237,17 @@ async fn start_build(app: AppHandle, st: St<'_>, job: Job) -> CmdRes<()> {
 }
 
 #[tauri::command]
+async fn rebuild_cloud(app: AppHandle, st: St<'_>, title_id: String) -> CmdRes<()> {
+    run_job(app, st.inner().clone(), (String::new(), String::new()), move |ctx, mut cfg, me| async move {
+        let save = saver(&me);
+        let a = Assets { workflow: include_str!("../../assets/ipa.yml.tmpl").to_string(), handheld: include_bytes!("../../assets/handheld.txt").to_vec() };
+        let r = P::run_cloud_build(&mut cfg, &title_id, &ctx, &a, &save).await;
+        (cfg, r)
+    });
+    Ok(())
+}
+
+#[tauri::command]
 async fn resume_build(app: AppHandle, st: St<'_>) -> CmdRes<()> {
     run_job(app, st.inner().clone(), (String::new(), String::new()), move |ctx, cfg, me| async move {
         let save = saver(&me);
@@ -365,7 +376,7 @@ pub fn run() {
             app.manage(state);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![init, set_settings, connect, cli_token, pick_folder, pick_file, scan, start_build, resume_build, stop_build, setup_only,
+        .invoke_handler(tauri::generate_handler![init, set_settings, connect, cli_token, pick_folder, pick_file, scan, start_build, rebuild_cloud, resume_build, stop_build, setup_only,
             cloud_builds, download_build, storage, delete_storage, engine_commits, remove_game, reveal, open_external, free_space])
         .run(tauri::generate_context!())
         .expect("error while running nxnative Easy");

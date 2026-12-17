@@ -32,6 +32,7 @@ export interface Api {
   pickFile(title: string, kind: "keys" | "package", start?: string): Promise<string>;
   scan(a: { keysPath: string; gamePath: string; dlcPath: string; titleId: string }): Promise<ScanResult>;
   startBuild(job: JobIn): Promise<void>;
+  rebuildCloud(titleId: string): Promise<void>;
   resumeBuild(): Promise<void>;
   stopBuild(alsoCloud: boolean): Promise<void>;
   setupOnly(keysPath: string): Promise<{ ok: boolean; error?: string }>;

@@ -79,6 +79,14 @@ impl Env {
         let ctx = self.ctx();
         P::run_build(&mut self.cfg, &self.job, &ctx, &assets, &save).await
     }
+    async fn run_cloud(&mut self, title_id: &str) -> Result<P::Outcome, Error> {
+        let assets = Assets { workflow: String::new(), handheld: vec![] };
+        let saved = self.saved.clone();
+        let save = move |p: BuildState, clear: bool| { let mut s = saved.lock().unwrap(); if clear { *s = p } else { s.merge(&p) } };
+        let ctx = self.ctx();
+        self.cfg.keys_path = self.job.keys_path.clone(); self.cfg.output_dir = self.job.output_dir.clone();
+        P::run_cloud_build(&mut self.cfg, title_id, &ctx, &assets, &save).await
+    }
 }
 async fn setup() -> (tokio::sync::MutexGuard<'static, ()>, Env) {
     let guard = SERIAL.lock().await;
@@ -144,6 +152,23 @@ async fn a_second_build_reuses_the_upload_and_the_secrets() {
     assert_eq!(st["dispatches"].as_array().unwrap().len(), 2);
     assert!(!e.logs.lock().unwrap().iter().any(|l| l.contains("Saving PROD_KEYS")));
     assert_eq!(tag_names(&st, "alice/nxnative-build").iter().filter(|t| t.starts_with("ipa-")).count(), 2);
+}
+
+#[tokio::test]
+async fn rebuild_from_cloud_reuses_the_stored_files_without_local_ones() {
+    let (_g, mut e) = setup().await;
+    e.run().await.unwrap();
+    let before = assets_of(&e.fake.state().await, "alice/nxnative-build", "inputs-0100aaaa00000000").len();
+    std::fs::remove_dir_all(&e.job.game_path).unwrap(); std::fs::remove_dir_all(&e.job.dlc_path).unwrap();
+    let r = e.run_cloud("0100AAAA00000000").await.expect("cloud build");
+    let st = e.fake.state().await;
+    assert_eq!(assets_of(&st, "alice/nxnative-build", "inputs-0100aaaa00000000").len(), before);
+    assert_eq!(st["dispatches"][1]["release"], "inputs-0100aaaa00000000");
+    assert_eq!(st["dispatches"][1]["game"], "0100AAAA00000000");
+    use sha2::{Digest, Sha256};
+    assert_eq!(hex::encode(Sha256::digest(std::fs::read(&r.path).unwrap())), st["ipaSha"].as_str().unwrap());
+    assert_eq!(e.saved.lock().unwrap().phase, "done");
+    assert!(matches!(e.run_cloud("0100BBBB00000000").await, Err(Error::Build(m)) if m.contains("No game files")));
 }
 
 #[tokio::test]

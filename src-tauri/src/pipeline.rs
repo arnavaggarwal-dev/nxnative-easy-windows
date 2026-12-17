@@ -544,6 +544,53 @@ pub async fn run_build(cfg: &mut Settings, job: &Job, ctx: &Ctx, assets: &Assets
     Ok(Outcome { path: p, run_id: id(&run), title_id: inputs.title_id.clone(), title: if inputs.name.is_empty() { inputs.title_id } else { inputs.name }, engine, release })
 }
 
+/// The inputs release in storage that already holds this game's files: the app's own `inputs-<title id>`,
+/// or one made by upload-inputs.ps1, whose parts are named after the title ID.
+pub async fn find_cloud_inputs(gh: &GitHub, owner: &str, repo: &str, title_id: &str) -> Res<Option<String>> {
+    let (tid, own) = (title_id.to_uppercase(), format!("inputs-{}", title_id.to_lowercase()));
+    for rel in gh.list_releases(owner, repo).await? {
+        let tag = s(&rel, "tag_name");
+        if !tag.starts_with("inputs") { continue; }
+        let assets = gh.list_assets(owner, repo, id(&rel)).await?;
+        if (tag == own && assets.iter().any(|a| s(a, "name") == "files.tsv")) || assets.iter().any(|a| s(a, "name").to_uppercase().starts_with(&tid) && uploaded(a)) {
+            return Ok(Some(s(&rel, "tag_name").to_string()));
+        }
+    }
+    Ok(None)
+}
+
+/// Rebuild from the game files already in storage: no local files, no upload.
+pub async fn run_cloud_build(cfg: &mut Settings, title_id: &str, ctx: &Ctx, assets: &Assets, save: Save<'_>) -> Res<Outcome> {
+    let gh = GitHub::new(&cfg.token)?;
+    let keys = cfg.keys_path.clone();
+    let su = ensure_setup(&gh, cfg, &keys, ctx, assets).await?;
+    ctx.check()?;
+    ctx.progress("scan", -1.0, "Looking for the game files in your cloud storage");
+    let name = (ctx.name_for)(title_id);
+    let label = format!("{} ({title_id})", if name.is_empty() { "Unknown game" } else { &name });
+    let Some(release) = find_cloud_inputs(&gh, &su.owner, &su.build, title_id).await? else {
+        return Err(Error::build(format!("No game files for {label} in {}/{}. Add the game from its files once; later builds can reuse them.", su.owner, su.build)));
+    };
+    ctx.log(&format!("Game: {label}, files from release {release}"));
+    let engine = resolve_engine(&gh, &cfg.engine).await?;
+    ctx.log(&format!("nxnative commit {}", &engine[..10.min(engine.len())]));
+    if !check_engine_profile(&gh, &engine, title_id).await? {
+        return Err(Error::build(format!("nxnative has no game profile for {label} at commit {}.", &engine[..10.min(engine.len())])));
+    }
+    ctx.progress("scan", 1.0, &format!("{label}: files in {release}"));
+    ctx.progress("upload", 1.0, "already in the cloud");
+    save(BuildState { phase: "build".into(), title_id: Some(title_id.into()), title: Some(label.clone()), output_dir: Some(cfg.output_dir.clone()), engine: Some(engine.clone()), owner: Some(su.owner.clone()), runner: Some(su.runner.clone()), build: Some(su.build.clone()), release: Some(release.clone()), ..Default::default() }, true);
+    ctx.check()?;
+    let started = now_ms();
+    let run = start_build(&gh, &su.owner, &su.runner, title_id, &release, &engine, ctx).await?;
+    save(BuildState { run_id: Some(id(&run)), run_url: Some(s(&run, "html_url").into()), started: Some(started), ..phase("build") }, false);
+    watch_run(&gh, &su.owner, &su.runner, id(&run), ctx, Some(started)).await?;
+    save(phase("download"), false);
+    let p = download_ipa(&gh, &su.owner, &su.build, id(&run), &cfg.output_dir, ctx).await?;
+    save(BuildState { ipa: Some(p.clone()), ..phase("done") }, false);
+    Ok(Outcome { path: p, run_id: id(&run), title_id: title_id.into(), title: if name.is_empty() { title_id.into() } else { name }, engine, release })
+}
+
 pub async fn resume_build(cfg: &Settings, cur: &BuildState, ctx: &Ctx, save: Save<'_>) -> Res<Outcome> {
     let Some(run_id) = cur.run_id.filter(|_| cur.phase == "build" || cur.phase == "download") else { return Err(Error::build("There is no build to resume.")) };
     let gh = GitHub::new(&cfg.token)?;
