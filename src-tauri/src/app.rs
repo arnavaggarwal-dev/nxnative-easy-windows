@@ -71,6 +71,7 @@ fn free_bytes(dir: &str) -> Option<u64> {
 fn now_ms() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64 }
 
 fn record_build(st: &AppState, r: &P::Outcome, paths: &(String, String)) {
+    if r.title_id.is_empty() { return; } // an IPA we cannot tie to a game is saved, just not listed
     let size = std::fs::metadata(&r.path).map(|m| m.len()).unwrap_or(0);
     let mut s = st.store.lock().unwrap();
     let nm = st.name_for(&r.title_id);
@@ -293,8 +294,14 @@ async fn download_build(app: AppHandle, st: St<'_>, run_id: u64) -> CmdRes<()> {
     run_job(app, st.inner().clone(), (String::new(), String::new()), move |ctx, cfg, _| async move {
         let r = async {
             let gh = GitHub::new(&cfg.token)?;
+            // the workflow writes "<title id>, nxnative <commit>, ..." as the release notes and "<name> IPA (run N)" as its title
+            let rel = gh.release_by_tag(&owner, &cfg.build_repo, &format!("ipa-{run_id}")).await?;
+            let notes = rel["body"].as_str().unwrap_or("");
+            let title_id = notes.split(',').next().unwrap_or("").trim().to_uppercase();
+            let engine = notes.split(',').nth(1).and_then(|x| x.trim().strip_prefix("nxnative ")).unwrap_or("").to_string();
+            let title = rel["name"].as_str().unwrap_or("").split(" IPA").next().unwrap_or("").to_string();
             let p = P::download_ipa(&gh, &owner, &cfg.build_repo, run_id, &cfg.output_dir, &ctx).await?;
-            Ok(P::Outcome { path: p, run_id, title_id: String::new(), title: String::new(), engine: String::new(), release: String::new() })
+            Ok(P::Outcome { path: p, run_id, title_id, title, engine, release: String::new() })
         }.await;
         (cfg, r)
     });

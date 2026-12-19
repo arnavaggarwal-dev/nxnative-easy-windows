@@ -45,6 +45,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: npm ci
+      - run: npm run build:ui
+      - run: npm test # the pipeline on real Windows file APIs
       - run: npm run build:win
       - name: Collect the exe
         shell: bash

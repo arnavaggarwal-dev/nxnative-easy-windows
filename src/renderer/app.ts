@@ -381,6 +381,13 @@ async function startBuild() {
   try { await nx.startBuild({ keysPath: S.keysPath, gamePath: add.gamePath, dlcPath: add.dlcPath, outputDir: S.outputDir, titleId: add.titleId, allowUnprofiled: add.allowUnprofiled }); }
   catch (e) { bld.running = false; bld.error = errText(e); renderContent(); }
 }
+async function cloudDownload(run: number) { // same progress screen as a build, so errors are seen
+  resetAdd(); if (view !== "add") prevView = view; view = "add"; popover = false;
+  Object.assign(bld, { running: true, stage: "download", frac: -1, text: "", stages: {}, log: [], error: "", done: null, started: Date.now(), stopped: false });
+  add.step = 4; render(); tick();
+  try { await nx.downloadBuild(run); }
+  catch (e) { bld.running = false; bld.error = errText(e); renderContent(); }
+}
 async function cloudBuild(id: string) {
   resetAdd(id); if (view !== "add") prevView = view; view = "add"; popover = false;
   Object.assign(bld, { running: true, stage: "setup", frac: -1, text: "", stages: {}, log: [], error: "", done: null, started: Date.now(), stopped: false });
@@ -394,7 +401,7 @@ function onBuild(e: BuildEvent) {
   if (e.type === "log") { bld.log.push(e.msg); const l = $(".log"); if (l) { l.textContent = bld.log.slice(-200).join("\n"); l.scrollTop = l.scrollHeight; } return; }
   if (e.type === "progress") { bld.running = true; bld.stage = e.stage; bld.frac = e.frac; bld.text = e.text; bld.stages[e.stage] = { frac: e.frac, text: e.text }; if (!bld.started) bld.started = Date.now(); }
   if (e.type === "done") { bld.running = false; bld.done = { path: e.path, runId: e.runId }; void refreshLibrary(e.titleId); }
-  if (e.type === "fail") { bld.running = false; bld.error = e.error; }
+  if (e.type === "fail") { bld.running = false; bld.error = e.error; if (!(view === "add" && add.step === 4)) toast(e.error); }
   if (e.type === "stopped") { bld.running = false; bld.stopped = true; }
   if (view === "add" && add.step === 4) renderContent();
 }
@@ -421,7 +428,7 @@ async function onClick(ev: MouseEvent) {
       case "remove": { const g = lib().find((x) => x.titleId === d.id); if (g && (await ask(lang === "es" ? `¿Quitar ${g.name}?` : `Remove ${g.name}?`, lang === "es" ? "Se quita de tu biblioteca. Tus archivos no se borran." : "It leaves your library. Your files are not deleted.", [{ label: t("Cancel"), value: "no" }, { label: lang === "es" ? "Quitar" : "Remove", value: "yes", primary: true }])) === "yes") { D.library = await nx.removeGame(g.titleId); sel = ""; render(); } break; }
       case "hubtab": hubTab = d.t as typeof hubTab; renderContent(); break;
       case "reloadcloud": cloudList = null; cloudErr = ""; renderContent(); break;
-      case "dlbuild": toast(lang === "es" ? "Descargando…" : "Downloading…"); void nx.downloadBuild(Number(d.run)).then(() => toast(lang === "es" ? "Descargado" : "Downloaded")).catch((e) => toast(errText(e))); break;
+      case "dlbuild": await cloudDownload(Number(d.run)); break;
       case "cfilter": compat.f = d.f as typeof compat.f; renderContent(); break;
       case "dest": add.dest = d.d as "ios"; renderContent(); break;
       case "next": add.step = Math.min(3, add.step + 1); if (add.step === 3 && !add.scan) void runScan(); renderContent(); break;

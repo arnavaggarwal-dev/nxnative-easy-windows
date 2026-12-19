@@ -420,7 +420,8 @@ pub async fn download_ipa(gh: &GitHub, owner: &str, build: &str, run_id: u64, ou
     }
 
     let mut sha = Sha256::new();
-    { let f = tokio::fs::OpenOptions::new().create(true).append(true).open(&partial).await?; f.set_len(joined_bytes).await?; }
+    // write, not append: Windows refuses set_len on an append-only handle (access denied)
+    { let f = tokio::fs::OpenOptions::new().create(true).write(true).open(&partial).await?; f.set_len(joined_bytes).await?; }
     if joined_bytes > 0 {
         ctx.log(&format!("Resuming: {joined_parts} part(s) already joined"));
         let mut f = tokio::fs::File::open(&partial).await?.take(joined_bytes);
