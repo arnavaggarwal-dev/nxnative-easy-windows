@@ -35,7 +35,7 @@ fn msg(e: Error) -> String { match e { Error::Cancelled => "Stopped".into(), e =
 
 #[derive(Serialize, Clone)]
 #[serde(tag = "type", rename_all = "lowercase", rename_all_fields = "camelCase")]
-enum BuildEvent { Log { msg: String }, Progress { stage: String, frac: f64, text: String }, Done { path: String, run_id: u64, title_id: String }, Fail { error: String }, Stopped }
+enum BuildEvent { Log { msg: String }, Progress { stage: String, frac: f64, text: String }, Done { path: String, run_id: u64, title_id: String }, Fail { error: String }, Stopped, Listed { title_id: String } }
 
 impl AppState {
     fn name_for(&self, id: &str) -> String { self.catalog.iter().find(|g| g.id.eq_ignore_ascii_case(id)).map(|g| g.name.clone()).unwrap_or_default() }
@@ -70,14 +70,20 @@ fn free_bytes(dir: &str) -> Option<u64> {
 }
 fn now_ms() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64 }
 
+/// Adds the game to My games (or refreshes its name and paths). The caller saves.
+fn list_game<'a>(st: &AppState, s: &'a mut Store, title_id: &str, title: &str, paths: &(String, String)) -> &'a mut LibGame {
+    let nm = st.name_for(title_id);
+    let g = s.library.entry(title_id.to_string()).or_insert_with(|| LibGame { title_id: title_id.to_string(), ..Default::default() });
+    g.name = if !nm.is_empty() { nm } else if !title.is_empty() { title.to_string() } else if g.name.is_empty() { title_id.to_string() } else { g.name.clone() };
+    if !paths.0.is_empty() { g.game_path = paths.0.clone(); g.dlc_path = paths.1.clone(); }
+    g
+}
+
 fn record_build(st: &AppState, r: &P::Outcome, paths: &(String, String)) {
     if r.title_id.is_empty() { return; } // an IPA we cannot tie to a game is saved, just not listed
     let size = std::fs::metadata(&r.path).map(|m| m.len()).unwrap_or(0);
     let mut s = st.store.lock().unwrap();
-    let nm = st.name_for(&r.title_id);
-    let g = s.library.entry(r.title_id.clone()).or_insert_with(|| LibGame { title_id: r.title_id.clone(), name: r.title.clone(), ..Default::default() });
-    g.name = if nm.is_empty() { r.title.clone() } else { nm };
-    if !paths.0.is_empty() { g.game_path = paths.0.clone(); g.dlc_path = paths.1.clone(); }
+    let g = list_game(st, &mut s, &r.title_id, &r.title, paths);
     g.builds.retain(|b| b.run_id != r.run_id);
     g.builds.insert(0, BuildRecord { run_id: r.run_id, ipa: r.path.clone(), size, at: now_ms(), engine: r.engine.clone(), release: r.release.clone() });
     s.settings.selected_game = r.title_id.clone();
@@ -228,8 +234,19 @@ async fn scan(st: St<'_>, keys_path: String, game_path: String, dlc_path: String
 async fn start_build(app: AppHandle, st: St<'_>, job: Job) -> CmdRes<()> {
     { let mut s = st.store.lock().unwrap(); s.settings.output_dir = job.output_dir.clone(); s.settings.keys_path = job.keys_path.clone(); }
     let paths = (job.game_path.clone(), job.dlc_path.clone());
+    let (app2, paths2) = (app.clone(), paths.clone());
     run_job(app, st.inner().clone(), paths, move |ctx, mut cfg, me| async move {
-        let save = saver(&me);
+        let inner = saver(&me);
+        // the game shows in My games as soon as its files start uploading, not only once the IPA is saved
+        let save = move |p: BuildState, clear: bool| {
+            if let (true, Some(tid)) = (p.phase == "upload", p.title_id.clone()) {
+                let title = p.title.clone().unwrap_or_default();
+                let title = title.strip_suffix(&format!(" ({tid})")).unwrap_or(&title).to_string();
+                { let mut s = me.store.lock().unwrap(); list_game(&me, &mut s, &tid, &title, &paths2); s.save_library(); }
+                let _ = app2.emit("build-event", BuildEvent::Listed { title_id: tid });
+            }
+            inner(p, clear)
+        };
         let a = Assets { workflow: include_str!("../../assets/ipa.yml.tmpl").to_string(), handheld: include_bytes!("../../assets/handheld.txt").to_vec() };
         let r = P::run_build(&mut cfg, &job, &ctx, &a, &save).await;
         (cfg, r)

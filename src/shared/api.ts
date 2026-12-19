@@ -17,7 +17,8 @@ export type BuildEvent =
   | { type: "progress"; stage: string; frac: number; text: string }
   | { type: "done"; path: string; runId: number; titleId: string }
   | { type: "fail"; error: string }
-  | { type: "stopped" };
+  | { type: "stopped" }
+  | { type: "listed"; titleId: string };
 export interface InitData {
   platform: string; version: string; settings: PublicSettings; catalog: CatalogGame[]; library: LibGame[];
   state: { phase: string; title?: string; runId?: number; runUrl?: string; titleId?: string } | null;

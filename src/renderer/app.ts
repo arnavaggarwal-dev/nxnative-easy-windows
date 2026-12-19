@@ -398,6 +398,7 @@ async function cloudBuild(id: string) {
 let tickT = 0;
 function tick() { clearInterval(tickT); tickT = window.setInterval(() => { const e = $("#el"); if (!bld.running || !e) { if (!bld.running) clearInterval(tickT); return; } e.textContent = fmtClock(Date.now() - bld.started); }, 1000); }
 function onBuild(e: BuildEvent) {
+  if (e.type === "listed") { void refreshLibrary(); return; }
   if (e.type === "log") { bld.log.push(e.msg); const l = $(".log"); if (l) { l.textContent = bld.log.slice(-200).join("\n"); l.scrollTop = l.scrollHeight; } return; }
   if (e.type === "progress") { bld.running = true; bld.stage = e.stage; bld.frac = e.frac; bld.text = e.text; bld.stages[e.stage] = { frac: e.frac, text: e.text }; if (!bld.started) bld.started = Date.now(); }
   if (e.type === "done") { bld.running = false; bld.done = { path: e.path, runId: e.runId }; void refreshLibrary(e.titleId); }
